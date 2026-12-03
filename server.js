@@ -30,6 +30,7 @@ app.use('/api/employer', requireStaffAuth, require('./routes/employer'));
 app.use('/api/staff-engagement', requireStaffAuth, require('./routes/staffEngagement'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api/photos', require('./routes/photos'));
+app.use('/internal', require('./routes/internal'));
 
 app.use('/app', express.static(path.join(__dirname, 'public/member')));
 

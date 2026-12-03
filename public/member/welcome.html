@@ -38,6 +38,8 @@
       .then(data => {
         localStorage.setItem('medfit_member_id', data.id);
         localStorage.setItem('medfit_member_name', data.name);
+        if (data.employer_name) localStorage.setItem('medfit_employer_name', data.employer_name);
+        else localStorage.removeItem('medfit_employer_name');
         const nextHref = data.onboarding_completed ? 'index.html' : 'onboarding.html';
         const nextLabel = data.onboarding_completed ? 'Open my app' : 'Set up my profile';
         const bodyCopy = data.onboarding_completed

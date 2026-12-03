@@ -170,13 +170,24 @@ Two ways this reaches a member:
    gets at most one send per program day (tracked in `daily_message_log`, a
    table kept deliberately separate from `engagements` so an automated
    message never counts as the member's own engagement or inflates their
-   score). Wire it to a real scheduler once this is deployed:
-   ```
-   # crontab -e
-   0 8 * * * cd /path/to/app && node send-daily-messages.js
-   ```
-   or point a hosted cron (Render Cron Jobs, Railway Cron, etc.) at the same
-   command, running once a day.
+   score). The send logic lives in `lib/dailyMessagesJob.js`.
+
+   **On Render, don't point a Cron Job at `send-daily-messages.js`.** Render
+   Cron Jobs can't attach the web service's persistent disk, so the script
+   would open an empty database and send nothing. Instead:
+   1. Generate a secret (`openssl rand -hex 32`) and set
+      `INTERNAL_CRON_SECRET` to it on the **web service**.
+   2. Create a **Cron Job** from the same repo with command
+      `node cron-ping.js`, a once-daily schedule, and environment variables
+      `INTERNAL_CRON_SECRET` (same value) and `APP_BASE_URL`
+      (`https://mfh-avva.onrender.com`).
+   3. `cron-ping.js` calls `POST /internal/send-daily-messages` on the web
+      service with the secret; the send runs there, against the real data.
+      With no secret set on the web service, that endpoint refuses every
+      request.
+
+   For a manual run, use Render's Shell on the web service (or local dev):
+   `node send-daily-messages.js`.
 
 ## Engagement score & coaching insights
 
@@ -371,5 +382,6 @@ public/employer/        Employer engagement console (staff-only)
 public/admin/           Staff admin panel + shared staff login page
 public/site/get-app.html Public "get the app" / lost-link page, for linking from medfit.health
 seed.js                 Demo data generator (participants, demo photos, demo staff login)
-send-daily-messages.js  Daily check-in email/SMS sender (run via cron)
+send-daily-messages.js  Manual run of the daily check-in email/SMS send
+cron-ping.js            What the Render Cron Job runs (asks the web service to send)
 ```

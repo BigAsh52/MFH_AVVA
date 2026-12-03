@@ -8,7 +8,8 @@
     "start": "node server.js",
     "seed": "node seed.js",
     "create-admin": "node create-admin.js",
-    "send-daily-messages": "node send-daily-messages.js"
+    "send-daily-messages": "node send-daily-messages.js",
+    "cron-ping": "node cron-ping.js"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

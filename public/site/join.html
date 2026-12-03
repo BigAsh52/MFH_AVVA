@@ -121,6 +121,8 @@
 
       localStorage.setItem('medfit_member_id', data.member_id);
       localStorage.setItem('medfit_member_name', data.name);
+      if (data.employer_name) localStorage.setItem('medfit_employer_name', data.employer_name);
+      else localStorage.removeItem('medfit_employer_name');
       document.getElementById('continueLink').href = '/app/onboarding.html';
       show('doneState');
     } catch (err) {

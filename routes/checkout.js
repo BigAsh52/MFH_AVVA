@@ -1,31 +1,53 @@
 const express = require('express');
 const { nanoid } = require('nanoid');
 const db = require('../db');
+const { DIRECT_CONSUMER_EMPLOYER_ID } = require('../db');
 const { sendWelcomeLink } = require('../lib/welcome');
 const { verifySignature, mapCheckoutCompleted } = require('../lib/remedora');
 
 const router = express.Router();
 
-function findOrCreateEmployer(signal) {
-  if (!signal?.name) return null;
-  const existing = db
-    .prepare('SELECT id FROM employers WHERE lower(name) = lower(?)')
-    .get(signal.name);
-  if (existing) return existing.id;
+// Employer attribution for a Remedora checkout. A code that matches a real
+// employer's signup code is a confident, direct attribution. Anything else
+// (no code, an unrecognized code, or only a name guess from an intake answer
+// or the funnel name) parks the member in Direct Consumers, so their access
+// isn't blocked, and queues an employer_requests row for staff to review in
+// the admin Requests tab. Nothing here ever creates an employer group.
+function resolveEmployerAttribution(mapped) {
+  if (mapped.employerCode) {
+    const employer = db
+      .prepare('SELECT id, name FROM employers WHERE signup_code = ? AND is_direct_consumer = 0')
+      .get(mapped.employerCode);
+    if (employer) {
+      return { employer_id: employer.id, method: 'employer_code', matched: true, employer_name: employer.name };
+    }
+    return { employer_id: DIRECT_CONSUMER_EMPLOYER_ID, method: 'employer_code', matched: false, code: mapped.employerCode };
+  }
+  if (mapped.employerSignal?.name) {
+    return {
+      employer_id: DIRECT_CONSUMER_EMPLOYER_ID,
+      method: mapped.employerSignal.source === 'funnel_fallback' ? 'funnel_name_guess' : 'intake_answer_guess',
+      matched: false,
+      guess: mapped.employerSignal.name,
+    };
+  }
+  return { employer_id: DIRECT_CONSUMER_EMPLOYER_ID, method: 'none', matched: false };
+}
 
-  const id = nanoid();
-  db.prepare('INSERT INTO employers (id, name, glp_benefit_note) VALUES (?, ?, ?)').run(
-    id,
-    signal.name,
-    signal.source === 'funnel_fallback'
-      ? 'Auto-created from Remedora funnel name — no explicit employer field in the webhook; verify this is correct.'
-      : null
-  );
-  return id;
+// What to log to the staff review queue, if anything.
+function requestedNameFor(attribution) {
+  if (attribution.matched) return null;
+  if (attribution.method === 'employer_code') {
+    const guess = attribution.guess ? ` (intake/funnel hint: ${attribution.guess})` : '';
+    return `Employer code "${attribution.code}" entered at checkout was not recognized${guess}`;
+  }
+  if (attribution.method === 'intake_answer_guess') return `${attribution.guess} (from checkout intake answer — no employer code)`;
+  if (attribution.method === 'funnel_name_guess') return `${attribution.guess} (Remedora funnel name only — no employer code)`;
+  return null; // No code and no hint: treat as a direct consumer, nothing to review.
 }
 
 // Remedora's real checkout_completed webhook. See lib/remedora.js for the
-// payload notes and the open question about employer attribution.
+// payload notes and how employer attribution works.
 //
 // POST /api/checkout/webhook
 // Headers: X-Remedora-Event, X-Remedora-Delivery, X-Remedora-Timestamp, X-Remedora-Signature
@@ -93,7 +115,11 @@ router.post('/webhook', async (req, res) => {
     return res.status(422).json({ error: 'Payload is missing patient name and email/phone.' });
   }
 
-  const employer_id = findOrCreateEmployer(mapped.employerSignal);
+  const attribution = resolveEmployerAttribution(mapped);
+  if (!attribution.matched && attribution.method === 'employer_code' && mapped.employerSignal?.name) {
+    attribution.guess = mapped.employerSignal.name;
+  }
+  const employer_id = attribution.employer_id;
 
   const id = nanoid();
   const signup_token = nanoid(24);
@@ -112,6 +138,11 @@ router.post('/webhook', async (req, res) => {
     signup_token,
   });
 
+  const requestedName = requestedNameFor(attribution);
+  if (requestedName) {
+    db.prepare('INSERT INTO employer_requests (id, member_id, requested_name) VALUES (?, ?, ?)').run(nanoid(), id, requestedName);
+  }
+
   const { link, results } = await sendWelcomeLink({
     req,
     name: mapped.name,
@@ -123,10 +154,15 @@ router.post('/webhook', async (req, res) => {
   db.prepare(`INSERT INTO engagements (id, member_id, type, summary) VALUES (?, ?, 'signup', ?)`).run(
     nanoid(),
     id,
-    `Checkout completed via Remedora (funnel: ${mapped.funnel?.name || 'unknown'}), welcome message dispatched`
+    `Checkout completed via Remedora (funnel: ${mapped.funnel?.name || 'unknown'}), welcome message dispatched. ` +
+      (attribution.matched
+        ? `Employer: ${attribution.employer_name} (matched employer code).`
+        : requestedName
+          ? 'Employer not confirmed — queued for staff review.'
+          : 'No employer code — treated as a direct consumer.')
   );
 
-  res.json({ member_id: id, employer_id, link, notifications: results, employer_signal: mapped.employerSignal });
+  res.json({ member_id: id, employer_id, link, notifications: results, attribution });
 });
 
 module.exports = router;

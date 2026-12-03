@@ -96,7 +96,19 @@ router.post('/resend-link', async (req, res) => {
 router.get('/resolve/:token', (req, res) => {
   const member = db.prepare('SELECT * FROM members WHERE signup_token = ?').get(req.params.token);
   if (!member) return res.status(404).json({ error: 'not found' });
-  res.json({ id: member.id, name: member.name, onboarding_completed: !!member.onboarding_completed_at });
+  // employer_name is only returned when attribution is already confident (a
+  // matched code at checkout, a self-serve signup link, or staff assignment),
+  // so onboarding can confirm it instead of asking again.
+  const employer =
+    member.employer_id && member.employer_id !== DIRECT_CONSUMER_EMPLOYER_ID
+      ? db.prepare('SELECT name FROM employers WHERE id = ? AND is_direct_consumer = 0').get(member.employer_id)
+      : null;
+  res.json({
+    id: member.id,
+    name: member.name,
+    onboarding_completed: !!member.onboarding_completed_at,
+    employer_name: employer ? employer.name : null,
+  });
 });
 
 // Baseline intake, filled in by the member the first time they open the

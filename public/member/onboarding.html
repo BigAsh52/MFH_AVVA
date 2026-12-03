@@ -28,6 +28,11 @@
     <form id="onboardingForm">
       <div class="card">
         <h3>Your employer</h3>
+        <div id="employerConfirmed" hidden>
+          <p style="margin:0 0 6px;">You're enrolled through <strong id="employerConfirmedName"></strong>.</p>
+          <button type="button" id="employerNotRight" style="background:none; border:0; padding:0; color:var(--primary); text-decoration:underline; cursor:pointer; font:inherit; font-size:0.85rem;">That's not right</button>
+        </div>
+        <div id="employerPicker">
         <p style="margin:0 0 10px; color:var(--text-muted); font-size:0.85rem;">This makes sure your program dashboard is tied to the right company. Don't see them listed? Just type the name in — we'll sort it out.</p>
         <div class="field">
           <label>Company</label>
@@ -39,6 +44,7 @@
         <div class="field" id="employerOtherField" hidden>
           <label>Company name</label>
           <input type="text" name="employer_name_other" id="employerOtherInput" placeholder="Type your company's name">
+        </div>
         </div>
       </div>
 
@@ -105,6 +111,20 @@
   const memberId = localStorage.getItem('medfit_member_id');
   if (!memberId) location.href = 'welcome.html';
 
+  // If checkout or a signup link already confirmed the employer, show that
+  // instead of the picker. "That's not right" reveals the picker; leaving it
+  // hidden sends no employer change, so the confirmed attribution stands.
+  const confirmedEmployer = localStorage.getItem('medfit_employer_name');
+  if (confirmedEmployer) {
+    document.getElementById('employerConfirmedName').textContent = confirmedEmployer;
+    document.getElementById('employerConfirmed').hidden = false;
+    document.getElementById('employerPicker').hidden = true;
+    document.getElementById('employerNotRight').addEventListener('click', () => {
+      document.getElementById('employerConfirmed').hidden = true;
+      document.getElementById('employerPicker').hidden = false;
+    });
+  }
+
   (async function loadEmployerChoices() {
     const select = document.getElementById('employerChoice');
     try {
@@ -143,7 +163,8 @@
       if (v !== '' && v != null) payload[k] = v;
     });
 
-    const employerChoice = fd.get('employer_choice');
+    const pickerShown = !document.getElementById('employerPicker').hidden;
+    const employerChoice = pickerShown ? fd.get('employer_choice') : null;
     if (employerChoice === '__other__') {
       const typed = (fd.get('employer_name_other') || '').trim();
       if (typed) payload.employer_name_other = typed;
@@ -151,7 +172,7 @@
       payload.employer_id = employerChoice;
     }
 
-    const btn = e.target.querySelector('button');
+    const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true;
     btn.textContent = 'Saving…';
     await fetch(`/api/members/${memberId}/onboarding`, {
