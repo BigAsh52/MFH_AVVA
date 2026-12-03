@@ -58,13 +58,13 @@
       </div>
     </div>
     <div class="card">
-      <h3>Ask your coach</h3>
+      <h3>Ask your AI coach</h3>
       <div class="suggestion-row">
         <button class="suggestion-chip" data-ask="What's my grocery list for this week?">This week's grocery list</button>
         <button class="suggestion-chip" data-ask="Give me a good shake recipe for today.">Today's shake</button>
         <button class="suggestion-chip" data-ask="What's a good dinner recipe tonight?">Tonight's dinner</button>
       </div>
-      <button class="btn secondary" style="margin-top:10px" onclick="goTo('coach')">Open Coach chat →</button>
+      <button class="btn secondary" style="margin-top:10px" onclick="goTo('coach')">Open AI coach chat →</button>
     </div>
     <div class="card">
       <h3>Recent activity</h3>
@@ -79,6 +79,9 @@
 
   <!-- COACH -->
   <section class="screen" id="screen-coach" hidden>
+    <div class="card ai-notice" style="font-size:0.85rem; line-height:1.45;">
+      <strong>You're chatting with an AI coach</strong>, not a person or a licensed health professional. It can help with food, activity and habits, but it can't give medical advice. For questions about your medication, symptoms or treatment, or to talk with a person, contact your MedFit care team: <a href="tel:9182009777">(918) 200-9777</a> · <a href="mailto:info@medfit.health">info@medfit.health</a>. <a href="https://medfit.health/privacy.html#avva" target="_blank" rel="noopener">How your information is used</a>
+    </div>
     <div id="chatLog"></div>
   </section>
 

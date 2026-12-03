@@ -63,7 +63,7 @@
           <td>${e.name}</td>
           <td>${e.is_direct_consumer ? '<span class="badge direct">Direct consumers</span>' : '<span class="badge">Employer group</span>'}</td>
           <td>${e.member_count}</td>
-          <td><a href="/employer/?employer=${e.id}" target="_blank">Open dashboard →</a></td>
+          <td><a href="/employer/?employer=${e.id}" target="_blank">Employer view →</a><br><a href="/staff/?employer=${e.id}" target="_blank">Staff view (individuals) →</a></td>
           <td>${signupCodeCell(e)}</td>
         </tr>`
       )

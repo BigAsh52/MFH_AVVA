@@ -1,3 +1,11 @@
+// EMPLOYER-FACING, AGGREGATE ONLY. Employers see group-level numbers, never
+// an individual member's name, measurements, logs or coach conversations
+// (MedFit's privacy policy promises this: medfit.health/privacy.html#avva).
+// The named roster and per-member drill-down live in routes/staffEngagement.js
+// for MedFit staff only. Health averages and insights are withheld when a
+// group has fewer than MIN_GROUP_SIZE members, so a small group's averages
+// can't be traced back to one person. Don't add per-member fields here.
+//
 // PRIVACY BOUNDARY: progress photos (the `progress_photos` table,
 // routes/photos.js) are private to the member and must never be queried,
 // counted, or referenced from anything in this file. An employer may see
@@ -11,6 +19,8 @@ const { computeBmi } = require('../lib/health');
 const { computeEngagement, foodLoggingGrid } = require('../lib/engagement');
 
 const router = express.Router();
+
+const MIN_GROUP_SIZE = 5;
 
 function latestVitals(memberId) {
   return db
@@ -185,62 +195,30 @@ router.get('/:employerId/dashboard', (req, res) => {
   const yellowCount = activeRoster.filter((r) => r.engagement.color === 'yellow').length;
   const insights = buildInsights(activeRoster);
 
+  const small = members.length < MIN_GROUP_SIZE;
+  const hide = (v) => (small ? null : v);
+
   res.json({
     employer: { id: employer.id, name: employer.name },
+    aggregate_only: true,
+    min_group_size: MIN_GROUP_SIZE,
+    small_group_suppressed: small,
     summary: {
       member_count: members.length,
       active_last_7_days: activeLast7,
       participation_rate: members.length ? activeLast7 / members.length : 0,
-      avg_weight_change_pct: avgWeightChangePct,
-      avg_body_fat_change: avgBodyFatChange,
-      avg_current_bmi: avgCurrentBmi,
-      avg_bmi_change: avgBmiChange,
+      avg_weight_change_pct: hide(avgWeightChangePct),
+      avg_body_fat_change: hide(avgBodyFatChange),
+      avg_current_bmi: hide(avgCurrentBmi),
+      avg_bmi_change: hide(avgBmiChange),
       total_workouts_logged: totalWorkouts,
-      avg_engagement_score: avgEngagementScore,
-      avg_food_logging_pct: avgFoodLoggingPct,
-      needs_attention: { count: redCount + yellowCount, red: redCount, yellow: yellowCount, total: activeRoster.length },
+      avg_engagement_score: hide(avgEngagementScore),
+      avg_food_logging_pct: hide(avgFoodLoggingPct),
+      needs_attention: small ? null : { count: redCount + yellowCount, red: redCount, yellow: yellowCount, total: activeRoster.length },
     },
     weekly_trend: weeklyTrend,
-    weekly_bmi_trend: weeklyBmiTrend,
-    roster,
-    insights,
-  });
-});
-
-router.get('/:employerId/members/:memberId', (req, res) => {
-  const member = db
-    .prepare('SELECT * FROM members WHERE id = ? AND employer_id = ?')
-    .get(req.params.memberId, req.params.employerId);
-  if (!member) return res.status(404).json({ error: 'not found' });
-
-  const vitalsHistory = db
-    .prepare('SELECT date, weight_lbs, body_fat_pct, muscle_mass_lbs FROM vitals WHERE member_id = ? ORDER BY date ASC')
-    .all(member.id)
-    .map((v) => ({ ...v, bmi: computeBmi(v.weight_lbs, member.height_in) }));
-
-  const timeline = db
-    .prepare('SELECT type, summary, created_at FROM engagements WHERE member_id = ? ORDER BY created_at DESC LIMIT 50')
-    .all(member.id);
-
-  res.json({
-    member: {
-      id: member.id,
-      name: member.name,
-      program_start_date: member.program_start_date,
-      gender: member.gender,
-      age: member.age,
-      height_in: member.height_in,
-      activity_level: member.activity_level,
-      dietary_preferences: member.dietary_preferences,
-      starting_weight_lbs: member.starting_weight_lbs,
-      starting_body_fat_pct: member.starting_body_fat_pct,
-      starting_waist_in: member.starting_waist_in,
-      goal_weight_lbs: member.goal_weight_lbs,
-    },
-    engagement: computeEngagement(member.id, member),
-    food_logging_grid: foodLoggingGrid(member.id),
-    vitals_history: vitalsHistory,
-    timeline,
+    weekly_bmi_trend: small ? [] : weeklyBmiTrend,
+    insights: { what_i_notice: small ? [] : insights.what_i_notice },
   });
 });
 

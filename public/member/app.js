@@ -145,7 +145,7 @@
     const rows = await res.json();
     $('#chatLog').innerHTML = '';
     if (rows.length === 0) {
-      appendMsg('assistant', "Hi! I'm your MedFit coach. Ask me for this week's grocery list, a shake or dinner recipe, or how to navigate a restaurant menu.");
+      appendMsg('assistant', "Hi! I'm Avva's AI coach — an AI program, not a person or a medical professional. Ask me for this week's grocery list, a shake or dinner recipe, or how to navigate a restaurant menu. For anything about your medication or symptoms, or to reach a person, contact your MedFit care team at (918) 200-9777.");
     }
     rows.forEach((r) => appendMsg(r.role, r.content));
   }

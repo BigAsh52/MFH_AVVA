@@ -35,8 +35,6 @@
     <h2>Coaching insights</h2>
     <h3>What I notice</h3>
     <ul id="whatINotice"></ul>
-    <h3>Next best actions</h3>
-    <div id="nextBestActions"></div>
   </div>
 
   <div class="panel">
@@ -50,30 +48,9 @@
     <div class="chart-wrap" id="bmiTrendChart"></div>
   </div>
 
-  <div class="panel">
-    <h2>Participant roster</h2>
-    <div style="overflow-x:auto;">
-    <table>
-      <thead>
-        <tr>
-          <th data-sort="name">Name</th>
-          <th data-sort="status">Status</th>
-          <th data-sort="engagement_score">Engagement</th>
-          <th data-sort="weight_change_pct">Weight change</th>
-          <th data-sort="body_fat_change">Body fat change</th>
-          <th data-sort="bmi_current">BMI</th>
-          <th data-sort="engagement_count">Engagements</th>
-          <th data-sort="last_engagement">Last activity</th>
-        </tr>
-      </thead>
-      <tbody id="rosterBody"></tbody>
-    </table>
-    </div>
-  </div>
-</div>
+  <p id="smallGroupNote" class="panel" hidden style="color:var(--text-muted); font-size:0.9rem;"></p>
 
-<div class="modal-backdrop" id="modalBackdrop" hidden>
-  <div class="modal" id="modalContent"></div>
+  <p style="color:var(--text-muted); font-size:0.82rem; margin:8px 0 24px;">Aggregate program data only. Individual members' names, measurements, logs and coach conversations are never shown to employers.</p>
 </div>
 
 <script src="app.js"></script>
