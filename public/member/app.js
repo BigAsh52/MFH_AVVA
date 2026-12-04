@@ -134,7 +134,18 @@
   function appendMsg(role, text) {
     const el = document.createElement('div');
     el.className = `msg ${role}`;
-    el.textContent = text;
+    if (role === 'assistant') {
+      // The coach may use **bold** for recipe names and headings. Escape
+      // everything first, then turn only **...** pairs into <strong>, so no
+      // other HTML from a reply can reach the page.
+      const escaped = String(text ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      el.innerHTML = escaped.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+    } else {
+      el.textContent = text;
+    }
     $('#chatLog').appendChild(el);
     el.scrollIntoView({ behavior: 'smooth', block: 'end' });
   }
