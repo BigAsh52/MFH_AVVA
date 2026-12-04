@@ -4,8 +4,8 @@
 // basic navigation still work on a flaky connection; all /api/ calls always
 // go to the network since that's live member data.
 
-const CACHE_NAME = 'avva-shell-v1';
-const SHELL_FILES = ['/app/index.html', '/app/style.css', '/app/app.js', '/app/manifest.json'];
+const CACHE_NAME = 'avva-shell-v2';
+const SHELL_FILES = ['/app/index.html', '/app/style.css', '/app/app.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -24,6 +24,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.pathname.startsWith('/api/')) return; // always live
+  if (url.pathname === '/app/manifest.json') return; // per-member, always live
 
   event.respondWith(
     caches.match(event.request).then((cached) => {

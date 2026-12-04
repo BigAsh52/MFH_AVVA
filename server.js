@@ -32,6 +32,17 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api/photos', require('./routes/photos'));
 app.use('/internal', require('./routes/internal'));
 
+// Per-member manifest for "Add to Home Screen". On iPhone, an app saved to
+// the Home Screen gets its own storage, separate from Safari, so it doesn't
+// know who the member is. Putting the member's own welcome-link code in the
+// manifest's start_url means the saved app opens straight into their account.
+const BASE_MANIFEST = require('./public/member/manifest.json');
+app.get('/app/manifest.json', (req, res) => {
+  const t = typeof req.query.t === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(req.query.t) ? req.query.t : null;
+  const manifest = t ? { ...BASE_MANIFEST, start_url: `/app/welcome.html?t=${t}` } : BASE_MANIFEST;
+  res.set('Cache-Control', 'no-store');
+  res.type('application/manifest+json').send(JSON.stringify(manifest));
+});
 app.use('/app', express.static(path.join(__dirname, 'public/member')));
 
 // The login page has to be reachable without a session (it's how you get

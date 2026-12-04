@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Welcome to Avva</title>
 <link rel="manifest" href="manifest.json">
+<script src="manifest-link.js"></script>
 <meta name="theme-color" content="#0092ca">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Avva">
@@ -30,17 +31,29 @@
   const msg = document.getElementById('msg');
   const content = document.getElementById('content');
 
+  const standalone = window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches;
   if (!token) {
-    msg.textContent = 'This link is missing its access code — please use the link from your welcome email or text.';
+    if (localStorage.getItem('medfit_member_id')) {
+      location.replace('index.html');
+    } else {
+      msg.innerHTML = 'This link is missing its access code. Open the link from your welcome email or text, or <a href="/get-app.html#resendForm">get your link sent again</a>.' +
+        (standalone ? '<br><br>If you added Avva to your Home Screen before December 4, delete that icon, open your welcome link in Safari, and add it to your Home Screen again.' : '');
+    }
   } else {
     fetch('/api/members/resolve/' + token)
       .then(r => r.ok ? r.json() : Promise.reject())
       .then(data => {
         localStorage.setItem('medfit_member_id', data.id);
+        localStorage.setItem('medfit_member_token', token);
         localStorage.setItem('medfit_member_name', data.name);
         if (data.employer_name) localStorage.setItem('medfit_employer_name', data.employer_name);
         else localStorage.removeItem('medfit_employer_name');
         const nextHref = data.onboarding_completed ? 'index.html' : 'onboarding.html';
+        // Opened from the Home Screen icon by someone already set up: go straight in.
+        if (standalone && data.onboarding_completed) {
+          location.replace('index.html');
+          return;
+        }
         const nextLabel = data.onboarding_completed ? 'Open my app' : 'Set up my profile';
         const bodyCopy = data.onboarding_completed
           ? 'Avva is ready — grocery lists, recipes, and progress tracking for your reset, all in one place.'
