@@ -18,14 +18,17 @@ const { runDailyMessages } = require('../lib/dailyMessagesJob');
 const router = express.Router();
 
 function authorized(req) {
-  const secret = process.env.INTERNAL_CRON_SECRET;
+  // Trim both sides: a secret pasted into Render often carries a trailing
+  // newline (e.g. from `openssl rand -hex 32 | pbcopy`), and HTTP clients
+  // strip surrounding whitespace from header values before sending.
+  const secret = (process.env.INTERNAL_CRON_SECRET || '').trim();
   if (!secret) return false;
-  const header = req.headers.authorization || '';
-  const match = header.match(/^Bearer (.+)$/);
+  const header = (req.headers.authorization || '').trim();
+  const match = header.match(/^Bearer\s+(.+)$/);
   if (!match) return false;
   // Compare fixed-length digests so the comparison is constant-time and
   // doesn't leak the secret's length.
-  const a = crypto.createHash('sha256').update(match[1]).digest();
+  const a = crypto.createHash('sha256').update(match[1].trim()).digest();
   const b = crypto.createHash('sha256').update(secret).digest();
   return crypto.timingSafeEqual(a, b);
 }
