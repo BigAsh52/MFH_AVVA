@@ -39,7 +39,7 @@ app.use('/internal', require('./routes/internal'));
 const BASE_MANIFEST = require('./public/member/manifest.json');
 app.get('/app/manifest.json', (req, res) => {
   const t = typeof req.query.t === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(req.query.t) ? req.query.t : null;
-  const manifest = t ? { ...BASE_MANIFEST, start_url: `/app/welcome.html?t=${t}` } : BASE_MANIFEST;
+  const manifest = t ? { ...BASE_MANIFEST, start_url: `/app/welcome.html?t=${t}` } : BASE_MANIFEST; // base has no start_url: the saved page's own address (with ?t=) is used
   res.set('Cache-Control', 'no-store');
   res.type('application/manifest+json').send(JSON.stringify(manifest));
 });

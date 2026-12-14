@@ -4,7 +4,7 @@
 // basic navigation still work on a flaky connection; all /api/ calls always
 // go to the network since that's live member data.
 
-const CACHE_NAME = 'avva-shell-v2';
+const CACHE_NAME = 'avva-shell-v3';
 const SHELL_FILES = ['/app/index.html', '/app/style.css', '/app/app.js'];
 
 self.addEventListener('install', (event) => {
