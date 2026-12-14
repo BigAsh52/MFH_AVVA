@@ -51,6 +51,9 @@ app.use('/app', express.static(path.join(__dirname, 'public/member')));
 app.get('/admin/login.html', (req, res) => {
   res.sendFile(path.join(__dirname, 'public/admin/login.html'));
 });
+app.get('/admin/reset-password.html', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public/admin/reset-password.html'));
+});
 
 app.use('/admin', requireStaffAuthPage('/admin/login.html'), express.static(path.join(__dirname, 'public/admin')));
 app.use('/employer', requireStaffAuthPage('/admin/login.html'), express.static(path.join(__dirname, 'public/employer')));

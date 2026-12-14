@@ -28,6 +28,16 @@ CREATE TABLE IF NOT EXISTS admin_users (
   created_at TEXT DEFAULT (datetime('now'))
 );
 
+-- One-time staff password-reset links (forgot password). Only a SHA-256
+-- hash of the token is stored; links expire after an hour and work once.
+CREATE TABLE IF NOT EXISTS admin_password_resets (
+  token_hash TEXT PRIMARY KEY,
+  admin_user_id TEXT NOT NULL REFERENCES admin_users(id),
+  created_at TEXT DEFAULT (datetime('now')),
+  expires_at TEXT NOT NULL,
+  used_at TEXT
+);
+
 -- DB-backed sessions for admin_users (so logins survive a server restart,
 -- unlike an in-memory session store). Looked up by the id stored in the
 -- httpOnly session cookie — see lib/auth.js.

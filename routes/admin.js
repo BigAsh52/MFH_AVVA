@@ -3,7 +3,9 @@
 // account management. Everything here is gated by requireStaffAuth except
 // /login — see server.js for how the middleware is wired up.
 
+const crypto = require('crypto');
 const express = require('express');
+const { sendEmail } = require('../lib/notify');
 const { nanoid } = require('nanoid');
 const db = require('../db');
 const { DIRECT_CONSUMER_EMPLOYER_ID } = require('../db');
@@ -39,6 +41,66 @@ router.post('/logout', (req, res) => {
   const cookies = parseCookies(req);
   destroySession(cookies['avva_staff_session']);
   clearSessionCookie(res);
+  res.json({ ok: true });
+});
+
+// ---- Forgot password (public) ----
+// The response is the same whether or not the email has an account, so the
+// form can't be used to find out who's on staff.
+const RESET_TTL_MINUTES = 60;
+const RESET_MAX_PER_HOUR = 3;
+const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+
+router.post('/forgot-password', async (req, res) => {
+  const email = String((req.body || {}).email || '').trim();
+  const reply = { ok: true, message: "If that email has a staff account, we've sent a link to reset the password. It works for 1 hour." };
+  if (!email) return res.status(400).json({ error: 'Enter your email.' });
+
+  const user = db.prepare('SELECT id, name, email FROM admin_users WHERE lower(email) = lower(?)').get(email);
+  if (!user) return res.json(reply);
+
+  const recent = db
+    .prepare("SELECT COUNT(*) AS n FROM admin_password_resets WHERE admin_user_id = ? AND created_at > datetime('now', '-1 hour')")
+    .get(user.id).n;
+  if (recent >= RESET_MAX_PER_HOUR) return res.json(reply);
+
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare(`INSERT INTO admin_password_resets (token_hash, admin_user_id, expires_at) VALUES (?, ?, datetime('now', '+${RESET_TTL_MINUTES} minutes'))`).run(
+    sha256(token),
+    user.id
+  );
+
+  const host = req.get('host');
+  const baseUrl = host ? `https://${host}` : process.env.APP_BASE_URL;
+  const link = `${baseUrl}/admin/reset-password.html?token=${token}`;
+  try {
+    await sendEmail({
+      to: user.email,
+      subject: 'Reset your Avva staff password',
+      text: `Hi ${user.name.split(' ')[0]},\n\nUse this link to set a new password for your Avva staff account. It works once and expires in 1 hour:\n\n${link}\n\nIf you didn't ask for this, you can ignore this email; your password won't change.\n\nMedFit Health`,
+      html: `<p>Hi ${user.name.split(' ')[0]},</p><p>Use this link to set a new password for your Avva staff account. It works once and expires in 1 hour:</p><p><a href="${link}">Reset my password</a></p><p>If you didn't ask for this, you can ignore this email; your password won't change.</p><p>MedFit Health</p>`,
+    });
+  } catch (err) {
+    console.error('password reset email failed:', err.message);
+  }
+  res.json(reply);
+});
+
+router.post('/reset-password', (req, res) => {
+  const { token, password } = req.body || {};
+  if (!token || !password) return res.status(400).json({ error: 'Missing reset code or password.' });
+  if (String(password).length < 8) return res.status(400).json({ error: 'Use at least 8 characters.' });
+
+  const row = db
+    .prepare("SELECT * FROM admin_password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > datetime('now')")
+    .get(sha256(String(token)));
+  if (!row) return res.status(400).json({ error: 'This reset link has expired or was already used. Request a new one.' });
+
+  db.transaction(() => {
+    db.prepare('UPDATE admin_users SET password_hash = ? WHERE id = ?').run(hashPassword(String(password)), row.admin_user_id);
+    db.prepare("UPDATE admin_password_resets SET used_at = datetime('now') WHERE admin_user_id = ? AND used_at IS NULL").run(row.admin_user_id);
+    db.prepare('DELETE FROM sessions WHERE admin_user_id = ?').run(row.admin_user_id);
+  })();
   res.json({ ok: true });
 });
 
