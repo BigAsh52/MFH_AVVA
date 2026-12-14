@@ -105,8 +105,9 @@
       <form id="staffForm" class="grid-2">
         <div class="field"><label>Full name</label><input type="text" name="name" required></div>
         <div class="field"><label>Email</label><input type="email" name="email" required></div>
-        <div class="field"><label>Temporary password</label><input type="text" name="password" required minlength="8"></div>
-        <div style="grid-column:1/-1;"><button class="btn" type="submit">Create account</button></div>
+        <div class="field"><label>Temporary password (optional)</label><input type="text" name="password" minlength="8" placeholder="Leave blank — they'll set their own"></div>
+        <div style="grid-column:1/-1;"><button class="btn" type="submit">Create account &amp; email invite</button></div>
+        <p style="grid-column:1/-1; margin:0; color:var(--text-muted); font-size:0.85rem;">We'll email them a link to set their own password (good for 3 days).</p>
       </form>
       <p class="status-msg" id="staffStatus"></p>
     </div>
@@ -114,7 +115,7 @@
     <div class="panel">
       <div class="panel-head"><h2>Current staff</h2></div>
       <table>
-        <thead><tr><th>Name</th><th>Email</th><th>Added</th></tr></thead>
+        <thead><tr><th>Name</th><th>Email</th><th>Added</th><th></th></tr></thead>
         <tbody id="staffBody"></tbody>
       </table>
     </div>

@@ -213,9 +213,30 @@
 
   async function loadStaff() {
     const rows = await api('/staff');
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
     document.getElementById('staffBody').innerHTML = rows
-      .map((s) => `<tr><td>${s.name}</td><td>${s.email}</td><td>${s.created_at}</td></tr>`)
+      .map(
+        (s) =>
+          `<tr><td>${esc(s.name)}</td><td>${esc(s.email)}</td><td>${esc(s.created_at)}</td>` +
+          `<td><button class="btn secondary small" type="button" data-invite="${esc(s.id)}">Send invite</button></td></tr>`
+      )
       .join('');
+    document.querySelectorAll('[data-invite]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        const statusEl = document.getElementById('staffStatus');
+        b.disabled = true;
+        try {
+          const r = await api(`/staff/${b.dataset.invite}/invite`, { method: 'POST' });
+          statusEl.className = 'status-msg ok';
+          statusEl.textContent = `Invite sent to ${r.email}. The link works for 3 days.`;
+        } catch (err) {
+          statusEl.className = 'status-msg err';
+          statusEl.textContent = err.message;
+        } finally {
+          b.disabled = false;
+        }
+      })
+    );
   }
 
   // ---- Tabs ----
@@ -298,15 +319,20 @@
     e.preventDefault();
     const fd = new FormData(e.target);
     const statusEl = document.getElementById('staffStatus');
-    const btn = e.target.querySelector('button');
+    const btn = e.target.querySelector('button[type=submit]');
     btn.disabled = true;
     try {
-      await api('/staff', {
+      const r = await api('/staff', {
         method: 'POST',
-        body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') }),
+        body: JSON.stringify({ name: fd.get('name'), email: fd.get('email'), password: fd.get('password') || undefined }),
       });
-      statusEl.className = 'status-msg ok';
-      statusEl.textContent = 'Staff account created — share the temporary password with them directly.';
+      if (r.invite && (r.invite.sent || r.invite.simulated)) {
+        statusEl.className = 'status-msg ok';
+        statusEl.textContent = `Account created. We emailed ${r.email} a link to set their password (good for 3 days).`;
+      } else {
+        statusEl.className = 'status-msg err';
+        statusEl.textContent = `Account created, but the invite email didn't send. Use "Send invite" once email is working, or share a temporary password.`;
+      }
       e.target.reset();
       await loadStaff();
     } catch (err) {

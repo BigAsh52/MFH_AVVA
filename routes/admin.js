@@ -50,6 +50,37 @@ router.post('/logout', (req, res) => {
 const RESET_TTL_MINUTES = 60;
 const RESET_MAX_PER_HOUR = 3;
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+const INVITE_TTL_MINUTES = 72 * 60;
+
+function baseUrlFor(req) {
+  const host = req.get('host');
+  return host ? `https://${host}` : process.env.APP_BASE_URL;
+}
+
+// A one-time link to set this staff account's password (used for both
+// forgot-password and new-staff invites). Only the token's hash is stored.
+function createSetPasswordLink(req, userId, minutes, extraQuery = '') {
+  const token = crypto.randomBytes(32).toString('base64url');
+  db.prepare(`INSERT INTO admin_password_resets (token_hash, admin_user_id, expires_at) VALUES (?, ?, datetime('now', '+${Number(minutes)} minutes'))`).run(
+    sha256(token),
+    userId
+  );
+  return `${baseUrlFor(req)}/admin/reset-password.html?token=${token}${extraQuery}`;
+}
+
+const escapeHtml = (v) => String(v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+async function sendStaffInvite(req, user, invitedBy) {
+  const link = createSetPasswordLink(req, user.id, INVITE_TTL_MINUTES, '&invite=1');
+  const first = user.name.split(' ')[0];
+  const by = invitedBy ? ` ${invitedBy} added you` : ' You were added';
+  return sendEmail({
+    to: user.email,
+    subject: "You've been added to Avva staff admin",
+    text: `Hi ${first},\n\n${by.trim()} as a staff member in Avva, MedFit's lifestyle-coaching app.\n\nSet your password here (the link works once and expires in 3 days):\n${link}\n\nAfter that, sign in at ${baseUrlFor(req)}/admin/ with ${user.email}.\n\nMedFit Health`,
+    html: `<p>Hi ${escapeHtml(first)},</p><p>${escapeHtml(by.trim())} as a staff member in Avva, MedFit's lifestyle-coaching app.</p><p><a href="${link}">Set your password</a> (the link works once and expires in 3 days).</p><p>After that, sign in at <a href="${baseUrlFor(req)}/admin/">${baseUrlFor(req)}/admin/</a> with ${escapeHtml(user.email)}.</p><p>MedFit Health</p>`,
+  });
+}
 
 router.post('/forgot-password', async (req, res) => {
   const email = String((req.body || {}).email || '').trim();
@@ -64,15 +95,7 @@ router.post('/forgot-password', async (req, res) => {
     .get(user.id).n;
   if (recent >= RESET_MAX_PER_HOUR) return res.json(reply);
 
-  const token = crypto.randomBytes(32).toString('base64url');
-  db.prepare(`INSERT INTO admin_password_resets (token_hash, admin_user_id, expires_at) VALUES (?, ?, datetime('now', '+${RESET_TTL_MINUTES} minutes'))`).run(
-    sha256(token),
-    user.id
-  );
-
-  const host = req.get('host');
-  const baseUrl = host ? `https://${host}` : process.env.APP_BASE_URL;
-  const link = `${baseUrl}/admin/reset-password.html?token=${token}`;
+  const link = createSetPasswordLink(req, user.id, RESET_TTL_MINUTES);
   try {
     await sendEmail({
       to: user.email,
@@ -364,22 +387,40 @@ router.get('/staff', (req, res) => {
   res.json(db.prepare('SELECT id, name, email, created_at FROM admin_users ORDER BY created_at ASC').all());
 });
 
-router.post('/staff', (req, res) => {
+router.post('/staff', async (req, res) => {
   const { name, email, password } = req.body || {};
-  if (!name || !email || !password) return res.status(400).json({ error: 'name, email, and password are required' });
-  if (password.length < 8) return res.status(400).json({ error: 'password must be at least 8 characters' });
+  if (!name || !email) return res.status(400).json({ error: 'Name and email are required.' });
+  if (password && password.length < 8) return res.status(400).json({ error: 'A temporary password must be at least 8 characters.' });
 
-  const existing = db.prepare('SELECT id FROM admin_users WHERE lower(email) = lower(?)').get(email);
+  const existing = db.prepare('SELECT id FROM admin_users WHERE lower(email) = lower(?)').get(email.trim());
   if (existing) return res.status(409).json({ error: 'An account with that email already exists.' });
 
-  const id = nanoid();
-  db.prepare('INSERT INTO admin_users (id, name, email, password_hash) VALUES (?, ?, ?, ?)').run(
-    id,
-    name.trim(),
-    email.trim(),
-    hashPassword(password)
-  );
-  res.json({ id, name: name.trim(), email: email.trim() });
+  const user = { id: nanoid(), name: name.trim(), email: email.trim() };
+  // No password given: store an unusable random one; they set their own from the invite.
+  const initial = password || crypto.randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO admin_users (id, name, email, password_hash) VALUES (?, ?, ?, ?)').run(user.id, user.name, user.email, hashPassword(initial));
+
+  let invite = { sent: false };
+  try {
+    invite = await sendStaffInvite(req, user, req.staffUser?.name);
+  } catch (err) {
+    invite = { sent: false, error: err.message };
+  }
+  res.json({ ...user, invite: { sent: !!invite.sent, simulated: !!invite.simulated, error: invite.error ? 'Email could not be sent.' : undefined } });
+});
+
+// Re-send the invite (a fresh set-password link) to an existing staff member.
+router.post('/staff/:id/invite', async (req, res) => {
+  const user = db.prepare('SELECT id, name, email FROM admin_users WHERE id = ?').get(req.params.id);
+  if (!user) return res.status(404).json({ error: 'Staff account not found.' });
+  let invite;
+  try {
+    invite = await sendStaffInvite(req, user, req.staffUser?.name);
+  } catch (err) {
+    invite = { sent: false, error: err.message };
+  }
+  if (!invite.sent && !invite.simulated) return res.status(502).json({ error: 'The invite email could not be sent. Check SendGrid.' });
+  res.json({ ok: true, email: user.email, simulated: !!invite.simulated });
 });
 
 module.exports = router;
